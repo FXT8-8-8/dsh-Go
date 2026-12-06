@@ -704,7 +704,7 @@ class ManageModelsLink extends StatelessWidget {
 
 /// 渠道筛选:放得下就是一条整宽的 [SegmentedPill];渠道多、放不下时换成
 /// 横向可滑的一排胶囊(两端与内容对齐,滑动时可以出到弹层边缘)。
-class _ChannelBar extends StatelessWidget {
+class _ChannelBar extends StatefulWidget {
   const _ChannelBar({required this.groups, required this.shown, required this.onChanged});
 
   final List<ProviderGroup> groups;
@@ -714,37 +714,66 @@ class _ChannelBar extends StatelessWidget {
   static const height = 40.0;
 
   @override
+  State<_ChannelBar> createState() => _ChannelBarState();
+}
+
+class _ChannelBarState extends State<_ChannelBar> {
+  final _selectedKey = GlobalKey();
+  bool _aligned = false;
+
+  /// 渠道放不下、横向滚动成胶囊时，打开弹层后把当前选中的渠道滚到中间，
+  /// 不用再左右滑去找。放得下（SegmentedPill）时不滚动。
+  void _alignToSelected() {
+    if (_aligned) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _aligned) return;
+      final ctx = _selectedKey.currentContext;
+      if (ctx == null) return;
+      _aligned = true;
+      Scrollable.ensureVisible(ctx, alignment: 0.5, duration: Duration.zero);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     const inset = SheetTitleBar.inset;
     return LayoutBuilder(
       builder: (context, constraints) {
         final room = constraints.maxWidth - 2 * inset;
-        final natural = SegmentedPill.naturalWidth(context, [for (final g in groups) g.name]);
+        final natural = SegmentedPill.naturalWidth(context, [for (final g in widget.groups) g.name]);
         if (natural <= room) {
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: inset),
             child: SegmentedPill<String>(
-              height: height,
-              segments: [for (final g in groups) PillSegment(g.id, g.name)],
-              selected: shown,
-              onChanged: onChanged,
+              height: _ChannelBar.height,
+              segments: [for (final g in widget.groups) PillSegment(g.id, g.name)],
+              selected: widget.shown,
+              onChanged: widget.onChanged,
             ),
           );
         }
+        _alignToSelected();
         final style = SegmentedPill.labelStyle(context);
-        final rowHeight = MediaQuery.textScalerOf(context).scale(height);
+        final rowHeight = MediaQuery.textScalerOf(context).scale(_ChannelBar.height);
         return SizedBox(
           height: rowHeight,
-          child: ListView.separated(
+          child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: inset),
-            itemCount: groups.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, i) => _ChannelChip(
-              label: groups[i].name,
-              selected: groups[i].id == shown,
-              style: style,
-              onTap: () => onChanged(groups[i].id),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (int i = 0; i < widget.groups.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  _ChannelChip(
+                    key: widget.groups[i].id == widget.shown ? _selectedKey : null,
+                    label: widget.groups[i].name,
+                    selected: widget.groups[i].id == widget.shown,
+                    style: style,
+                    onTap: () => widget.onChanged(widget.groups[i].id),
+                  ),
+                ],
+              ],
             ),
           ),
         );
@@ -756,7 +785,7 @@ class _ChannelBar extends StatelessWidget {
 /// 一颗渠道胶囊:选中的和 [SegmentedPill] 的滑块同一种料(浅色白、深色亮灰,
 /// 带一点投影),没选中的是底槽色。
 class _ChannelChip extends StatelessWidget {
-  const _ChannelChip({required this.label, required this.selected, required this.style, required this.onTap});
+  const _ChannelChip({super.key, required this.label, required this.selected, required this.style, required this.onTap});
 
   final String label;
   final bool selected;
